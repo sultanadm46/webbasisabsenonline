@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Event Attendance System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    canvas.signature-pad { touch-action: none; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed top-5 right-5 z-50 hidden transform transition-all duration-300">
+    <div id="toast-inner" class="flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium bg-slate-900">
+      <i data-lucide="info" class="w-4 h-4"></i>
+      <span id="toast-msg"></span>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 1: HALAMAN UTAMA PESERTA (PUBLIC CHECK-IN FORM)      -->
+  <!-- ========================================================= -->
+  <div id="view-public" class="min-h-screen flex flex-col">
+    <header class="bg-slate-900 text-white border-b border-slate-800 no-print">
+      <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center">
+            <i data-lucide="clipboard-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h1 class="font-bold text-lg leading-tight">Event Attendance System</h1>
+            <p class="text-xs text-slate-400">Formulir Absensi & Tanda Tangan Digital</p>
+          </div>
+        </div>
+        <button onclick="openLoginModal()" class="flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-medium transition">
+          <i data-lucide="shield-check" class="w-4 h-4"></i>
+          <span>Admin</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-8">
+      <!-- Empty Event Notice if no event created yet -->
+      <div id="no-event-notice" class="hidden mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-start gap-3">
+        <i data-lucide="alert-circle" class="w-5 h-5 shrink-0 mt-0.5"></i>
+        <div>
+          <p class="font-semibold">Belum ada event aktif.</p>
+          <p class="mt-0.5">Silakan login ke <strong>Panel Admin</strong> untuk membuat event pertama, atau ketik nama event secara manual pada formulir di bawah.</p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-gradient-to-r from-blue-900 to-slate-900 px-6 py-5 text-white">
+          <h2 class="text-xl font-bold">Form Kehadiran Peserta</h2>
+          <p id="active-event-subtitle" class="text-sm text-blue-200 mt-1">Silakan lengkapi data Anda dan bubuhkan tanda tangan di bawah ini.</p>
+        </div>
+
+        <form id="attendance-form" class="p-6 space-y-5">
+          <!-- Event Select or Manual -->
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Pilih Event <span class="text-red-500">*</span></label>
+            <select id="pub-event-select" onchange="onPublicEventChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm bg-white">
+            </select>
+            <input type="text" id="pub-event-manual" placeholder="Masukkan nama event" class="hidden mt-2 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none text-sm" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-semibold text-slate-700 mb-1.5">Nama Lengkap <span class="text-red-500">*</span></label>
+              <input type="text" id="pub-nama" required placeholder="Nama lengkap sesuai identitas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none text-sm" />
+            </div>
+            <div>
+              <label class="block text-sm font-semibold text-slate-700 mb-1.5">Instansi / Perusahaan <span class="text-red-500">*</span></label>
+              <input type="text" id="pub-instansi" required placeholder="Asal instansi / organisasi" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none text-sm" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-semibold text-slate-700 mb-1.5">Email <span class="text-red-500">*</span></label>
+              <input type="email" id="pub-email" required placeholder="email@domain.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none text-sm" />
+            </div>
+            <div>
+              <label class="block text-sm font-semibold text-slate-700 mb-1.5">No. WhatsApp <span class="text-red-500">*</span></label>
+              <input type="tel" id="pub-wa" required placeholder="0812xxxxxxxx" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none text-sm" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Jabatan / Peran</label>
+            <input type="text" id="pub-jabatan" placeholder="Opsional (mis. Staff, Manager, Peserta)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 outline-none text-sm" />
+          </div>
+
+          <!-- Signature Pad -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-sm font-semibold text-slate-700">Tanda Tangan Digital <span class="text-red-500">*</span></label>
+              <button type="button" onclick="clearSignature()" class="text-xs font-medium text-red-600 hover:text-red-700 flex items-center gap-1">
+                <i data-lucide="eraser" class="w-3.5 h-3.5"></i> Hapus
+              </button>
+            </div>
+            <div class="border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 overflow-hidden">
+              <canvas id="signature-canvas" class="signature-pad w-full h-44 cursor-crosshair bg-white"></canvas>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">Gunakan mouse atau jari pada layar sentuh untuk menandatangani.</p>
+          </div>
+
+          <button type="submit" id="btn-submit-attendance" class="w-full py-3.5 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm flex items-center justify-center gap-2 transition shadow-sm">
+            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+            <span>Kirim Absensi</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Success Confirmation Card -->
+      <div id="attendance-success-card" class="hidden mt-6 bg-white rounded-2xl border border-emerald-200 p-6 shadow-sm text-center space-y-4">
+        <div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
+          <i data-lucide="check" class="w-8 h-8"></i>
+        </div>
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Absensi Berhasil Dicatat!</h3>
+          <p id="success-summary" class="text-sm text-slate-600 mt-1"></p>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+          <a id="wa-confirm-link" href="#" target="_blank" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium transition">
+            <i data-lucide="message-circle" class="w-4 h-4"></i>
+            Konfirmasi via WhatsApp
+          </a>
+          <button onclick="resetPublicForm()" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-medium transition">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            Input Peserta Lain
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL LOGIN ADMIN                                         -->
+  <!-- ========================================================= -->
+  <div id="login-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full overflow-hidden">
+      <div class="bg-slate-900 px-6 py-4 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Login Panel Admin</h3>
+        <button onclick="closeLoginModal()" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="login-form" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Username</label>
+          <input type="text" id="login-user" required placeholder="admin" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+          <input type="password" id="login-pass" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm transition">Masuk</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 2: DASHBOARD ADMIN                                   -->
+  <!-- ========================================================= -->
+  <div id="view-admin" class="hidden min-h-screen flex bg-slate-100">
+    <!-- Sidebar -->
+    <aside class="w-64 bg-slate-900 text-slate-300 flex flex-col shrink-0 no-print">
+      <div class="p-5 border-b border-slate-800 flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center">
+          <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h2 class="font-bold text-white text-sm">Admin Panel</h2>
+          <p class="text-[11px] text-slate-400">Event Attendance</p>
+        </div>
+      </div>
+
+      <nav class="flex-1 p-3 space-y-1 text-sm">
+        <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-blue-600 text-white font-medium transition">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Dashboard
+        </button>
+        <button onclick="switchTab('events')" data-tab="events" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-slate-800 transition">
+          <i data-lucide="calendar-plus" class="w-4 h-4"></i> Manajemen Event
+        </button>
+        <button onclick="switchTab('attendance')" data-tab="attendance" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-slate-800 transition">
+          <i data-lucide="users" class="w-4 h-4"></i> Data Absensi
+        </button>
+        <button onclick="switchTab('qrcode')" data-tab="qrcode" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-slate-800 transition">
+          <i data-lucide="qr-code" class="w-4 h-4"></i> QR Code Event
+        </button>
+        <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-slate-800 transition">
+          <i data-lucide="settings" class="w-4 h-4"></i> Pengaturan Google Sheets
+        </button>
+      </nav>
+
+      <div class="p-3 border-t border-slate-800 space-y-2">
+        <button onclick="showPublicView()" class="w-full flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium transition">
+          <i data-lucide="external-link" class="w-4 h-4"></i> Buka Form Peserta
+        </button>
+        <button onclick="logoutAdmin()" class="w-full flex items-center gap-2 px-3.5 py-2 rounded-xl text-red-400 hover:bg-slate-800 text-xs font-medium transition">
+          <i data-lucide="log-out" class="w-4 h-4"></i> Logout
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 p-6 overflow-y-auto">
+      <!-- TAB: DASHBOARD -->
+      <section id="tab-dashboard" class="admin-tab space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-bold text-slate-900">Dashboard Analitik</h1>
+            <p class="text-sm text-slate-500">Ringkasan data kehadiran peserta secara real-time.</p>
+          </div>
+          <button onclick="syncFromGoogleSheets()" id="btn-sync-top" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-sm font-medium text-slate-700 transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i> Sinkronisasi Sheets
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-semibold text-slate-500 uppercase">Total Event</p>
+            <p id="stat-events" class="text-3xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-semibold text-slate-500 uppercase">Total Kehadiran</p>
+            <p id="stat-attendance" class="text-3xl font-bold text-blue-700 mt-1">0</p>
+          </div>
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-semibold text-slate-500 uppercase">Status Backend</p>
+            <p id="stat-backend" class="text-sm font-semibold text-slate-700 mt-2">Penyimpanan Lokal</p>
+          </div>
+        </div>
+
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 class="font-bold text-slate-800 mb-4">Grafik Kehadiran per Event</h3>
+          <div class="h-72">
+            <canvas id="attendance-chart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: EVENTS -->
+      <section id="tab-events" class="admin-tab hidden space-y-6">
+        <h1 class="text-2xl font-bold text-slate-900">Manajemen Event</h1>
+
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 class="font-bold text-slate-800 mb-4">Tambah Event Baru</h3>
+          <form id="event-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <input type="text" id="ev-nama" required placeholder="Nama Event" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-600" />
+            <input type="date" id="ev-tanggal" required class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-600" />
+            <input type="text" id="ev-lokasi" required placeholder="Lokasi / Ruangan" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-600" />
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm flex items-center justify-center gap-2 transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Simpan Event
+            </button>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th class="px-5 py-3">ID Event</th>
+                <th class="px-5 py-3">Nama Event</th>
+                <th class="px-5 py-3">Tanggal</th>
+                <th class="px-5 py-3">Lokasi</th>
+                <th class="px-5 py-3">Hadir</th>
+                <th class="px-5 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="events-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB: ATTENDANCE -->
+      <section id="tab-attendance" class="admin-tab hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <h1 class="text-2xl font-bold text-slate-900">Data Absensi Peserta</h1>
+          <div class="flex gap-2">
+            <button onclick="exportExcel()" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium transition">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Export Excel
+            </button>
+            <button onclick="window.print()" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium transition">
+              <i data-lucide="printer" class="w-4 h-4"></i> Cetak / PDF
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3">Waktu</th>
+                <th class="px-4 py-3">Event</th>
+                <th class="px-4 py-3">Nama</th>
+                <th class="px-4 py-3">Instansi</th>
+                <th class="px-4 py-3">Email / WA</th>
+                <th class="px-4 py-3">Tanda Tangan</th>
+                <th class="px-4 py-3 text-right no-print">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="attendance-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB: QR CODE -->
+      <section id="tab-qrcode" class="admin-tab hidden space-y-6">
+        <h1 class="text-2xl font-bold text-slate-900">Generator QR Code Event</h1>
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-lg space-y-4">
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1">Pilih Event</label>
+            <select id="qr-event-select" onchange="generateQR()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"></select>
+          </div>
+          <div class="flex flex-col items-center justify-center p-6 bg-slate-50 rounded-xl border border-slate-200">
+            <div id="qrcode-box" class="bg-white p-4 rounded-xl shadow-sm"></div>
+            <p id="qr-url-label" class="text-xs text-slate-500 mt-3 break-all text-center"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: SETTINGS -->
+      <section id="tab-settings" class="admin-tab hidden space-y-6">
+        <h1 class="text-2xl font-bold text-slate-900">Pengaturan Google Sheets API</h1>
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-xl space-y-4">
+          <p class="text-sm text-slate-600">Tempelkan URL Web App dari deployment <strong>Google Apps Script (`Code.gs`)</strong> Anda agar seluruh data absensi, event, dan tanda tangan PNG tersimpan otomatis ke Google Sheets & Google Drive.</p>
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1">URL Web App Google Apps Script</label>
+            <input type="url" id="setting-gas-url" placeholder="https://script.google.com/macros/s/....../exec" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-600" />
+          </div>
+          <div class="flex gap-3">
+            <button onclick="saveSettings()" class="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold transition">Simpan URL</button>
+            <button onclick="clearLocalData()" class="px-5 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-sm font-semibold transition">Reset Data Lokal</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // =========================================================
+    // STATE & LOCAL STORAGE (TANPA DATA DUMMY)
+    // =========================================================
+    const KEYS = {
+      EVENTS: 'eas_events_v2',
+      ATTENDANCE: 'eas_attendance_v2',
+      GAS_URL: 'eas_gas_url_v2'
+    };
+
+    let events = JSON.parse(localStorage.getItem(KEYS.EVENTS) || '[]');
+    let attendances = JSON.parse(localStorage.getItem(KEYS.ATTENDANCE) || '[]');
+    let gasUrl = localStorage.getItem(KEYS.GAS_URL) || '';
+    let chartInstance = null;
+
+    function persist() {
+      localStorage.setItem(KEYS.EVENTS, JSON.stringify(events));
+      localStorage.setItem(KEYS.ATTENDANCE, JSON.stringify(attendances));
+    }
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      const inner = document.getElementById('toast-inner');
+      document.getElementById('toast-msg').textContent = msg;
+      inner.className = `flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium ${isError ? 'bg-red-600' : 'bg-slate-900'}`;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    // =========================================================
+    // SIGNATURE PAD (HTML5 CANVAS)
+    // =========================================================
+    const canvas = document.getElementById('signature-canvas');
+    const ctx = canvas.getContext('2d');
+    let drawing = false;
+    let hasSignature = false;
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#0f172a';
+    }
+
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    canvas.addEventListener('mousedown', (e) => { drawing = true; hasSignature = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+    canvas.addEventListener('mousemove', (e) => { if (!drawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+    window.addEventListener('mouseup', () => drawing = false);
+
+    canvas.addEventListener('touchstart', (e) => { e.preventDefault(); drawing = true; hasSignature = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); }, { passive: false });
+    canvas.addEventListener('touchmove', (e) => { e.preventDefault(); if (!drawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); }, { passive: false });
+    window.addEventListener('touchend', () => drawing = false);
+
+    function clearSignature() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      hasSignature = false;
+    }
+
+    // =========================================================
+    // PUBLIC FORM LOGIC
+    // =========================================================
+    function populatePublicEvents() {
+      const sel = document.getElementById('pub-event-select');
+      const manual = document.getElementById('pub-event-manual');
+      const notice = document.getElementById('no-event-notice');
+      sel.innerHTML = '';
+
+      if (events.length === 0) {
+        notice.classList.remove('hidden');
+        sel.innerHTML = '<option value="__manual__">Input Nama Event Manual</option>';
+        manual.classList.remove('hidden');
+        manual.required = true;
+      } else {
+        notice.classList.add('hidden');
+        events.forEach(ev => {
+          const opt = document.createElement('option');
+          opt.value = ev.id;
+          opt.textContent = `${ev.nama} (${ev.tanggal})`;
+          sel.appendChild(opt);
+        });
+        const optManual = document.createElement('option');
+        optManual.value = '__manual__';
+        optManual.textContent = '+ Event Lainnya (Input Manual)';
+        sel.appendChild(optManual);
+        onPublicEventChange();
+      }
+
+      // Auto-select from URL query param ?event=ID
+      const params = new URLSearchParams(window.location.search);
+      const qEvent = params.get('event');
+      if (qEvent && events.some(e => e.id === qEvent)) {
+        sel.value = qEvent;
+        onPublicEventChange();
+      }
+    }
+
+    function onPublicEventChange() {
+      const sel = document.getElementById('pub-event-select');
+      const manual = document.getElementById('pub-event-manual');
+      if (sel.value === '__manual__') {
+        manual.classList.remove('hidden');
+        manual.required = true;
+      } else {
+        manual.classList.add('hidden');
+        manual.required = false;
+      }
+    }
+
+    document.getElementById('attendance-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!hasSignature) {
+        showToast('Mohon bubuhkan tanda tangan digital terlebih dahulu.', true);
+        return;
+      }
+
+      const selVal = document.getElementById('pub-event-select').value;
+      const evObj = events.find(ev => ev.id === selVal);
+      const eventId = evObj ? evObj.id : 'MANUAL';
+      const eventName = evObj ? evObj.nama : document.getElementById('pub-event-manual').value.trim();
+
+      if (!eventName) {
+        showToast('Nama event wajib diisi.', true);
+        return;
+      }
+
+      const email = document.getElementById('pub-email').value.trim().toLowerCase();
+      // Anti-duplicate check per event
+      if (attendances.some(a => a.eventName.toLowerCase() === eventName.toLowerCase() && a.email.toLowerCase() === email)) {
+        showToast('Email ini sudah tercatat hadir pada event tersebut.', true);
+        return;
+      }
+
+      const btn = document.getElementById('btn-submit-attendance');
+      btn.disabled = true;
+      btn.innerHTML = '<span>Menyimpan...</span>';
+
+      const record = {
+        id: 'ABS-' + Date.now(),
+        timestamp: new Date().toLocaleString('id-ID'),
+        eventId,
+        eventName,
+        nama: document.getElementById('pub-nama').value.trim(),
+        instansi: document.getElementById('pub-instansi').value.trim(),
+        email,
+        wa: document.getElementById('pub-wa').value.trim(),
+        jabatan: document.getElementById('pub-jabatan').value.trim() || '-',
+        signature: canvas.toDataURL('image/png')
+      };
+
+      // Send to Google Apps Script if URL configured
+      if (gasUrl) {
+        try {
+          const res = await fetch(gasUrl, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'submitAttendance', data: record })
+          });
+          const json = await res.json();
+          if (json.status === 'duplicate') {
+            showToast(json.message || 'Anda sudah melakukan absensi sebelumnya.', true);
+            btn.disabled = false;
+            btn.innerHTML = '<i data-lucide="check-circle-2" class="w-5 h-5"></i><span>Kirim Absensi</span>';
+            lucide.createIcons();
+            return;
+          }
+          if (json.signatureUrl) record.signatureUrl = json.signatureUrl;
+        } catch (err) {
+          showToast('Tersimpan secara lokal (gagal terhubung ke Google Sheets).', true);
+        }
+      }
+
+      attendances.unshift(record);
+      persist();
+
+      // Prepare WhatsApp confirmation
+      const waDigits = record.wa.replace(/\D/g, '').replace(/^0/, '62');
+      const waText = encodeURIComponent(`Halo, saya *${record.nama}* (${record.instansi}) telah berhasil melakukan absensi pada event *${record.eventName}* pada ${record.timestamp}.`);
+      document.getElementById('wa-confirm-link').href = `https://wa.me/${waDigits}?text=${waText}`;
+      document.getElementById('success-summary').textContent = `${record.nama} • ${record.eventName} • ${record.timestamp}`;
+
+      document.getElementById('attendance-form').parentElement.classList.add('hidden');
+      document.getElementById('attendance-success-card').classList.remove('hidden');
+
+      btn.disabled = false;
+      btn.innerHTML = '<i data-lucide="check-circle-2" class="w-5 h-5"></i><span>Kirim Absensi</span>';
+      lucide.createIcons();
+      showToast('Absensi berhasil disimpan!');
+    });
+
+    function resetPublicForm() {
+      document.getElementById('attendance-form').reset();
+      clearSignature();
+      populatePublicEvents();
+      document.getElementById('attendance-success-card').classList.add('hidden');
+      document.getElementById('attendance-form').parentElement.classList.remove('hidden');
+      resizeCanvas();
+    }
+
+    // =========================================================
+    // ADMIN AUTH & NAVIGATION
+    // =========================================================
+    function openLoginModal() {
+      document.getElementById('login-modal').classList.remove('hidden');
+    }
+    function closeLoginModal() {
+      document.getElementById('login-modal').classList.add('hidden');
+    }
+
+    document.getElementById('login-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const u = document.getElementById('login-user').value.trim();
+      const p = document.getElementById('login-pass').value;
+      if (u === 'admin' && p === 'admin123') {
+        closeLoginModal();
+        document.getElementById('view-public').classList.add('hidden');
+        document.getElementById('view-admin').classList.remove('hidden');
+        renderAdminAll();
+      } else {
+        showToast('Username atau password salah!', true);
+      }
+    });
+
+    function showPublicView() {
+      document.getElementById('view-admin').classList.add('hidden');
+      document.getElementById('view-public').classList.remove('hidden');
+      populatePublicEvents();
+      setTimeout(resizeCanvas, 100);
+    }
+
+    function logoutAdmin() {
+      showPublicView();
+      showToast('Anda telah keluar dari Panel Admin.');
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.admin-tab').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.remove('bg-blue-600', 'text-white');
+        btn.classList.add('hover:bg-slate-800');
+      });
+      const activeBtn = document.querySelector(`.nav-btn[data-tab="${tabName}"]`);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-blue-600', 'text-white');
+        activeBtn.classList.remove('hover:bg-slate-800');
+      }
+
+      if (tabName === 'dashboard') renderChart();
+      if (tabName === 'qrcode') populateQREvents();
+    }
+
+    // =========================================================
+    // ADMIN: EVENTS, ATTENDANCE, QR, CHART, SETTINGS
+    // =========================================================
+    document.getElementById('event-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ev = {
+        id: 'EVT-' + Math.floor(1000 + Math.random() * 9000),
+        nama: document.getElementById('ev-nama').value.trim(),
+        tanggal: document.getElementById('ev-tanggal').value,
+        lokasi: document.getElementById('ev-lokasi').value.trim()
+      };
+      events.unshift(ev);
+      persist();
+      e.target.reset();
+
+      if (gasUrl) {
+        try {
+          await fetch(gasUrl, { method: 'POST', body: JSON.stringify({ action: 'createEvent', data: ev }) });
+        } catch (err) {}
+      }
+
+      renderAdminAll();
+      showToast('Event baru berhasil ditambahkan!');
+    });
+
+    function deleteEvent(id) {
+      if (!confirm('Hapus event ini?')) return;
+      events = events.filter(e => e.id !== id);
+      persist();
+      renderAdminAll();
+      showToast('Event dihapus.');
+    }
+
+    function deleteAttendance(id) {
+      if (!confirm('Hapus data absensi ini?')) return;
+      attendances = attendances.filter(a => a.id !== id);
+      persist();
+      renderAdminAll();
+      showToast('Data absensi dihapus.');
+    }
+
+    function renderAdminAll() {
+      document.getElementById('stat-events').textContent = events.length;
+      document.getElementById('stat-attendance').textContent = attendances.length;
+      document.getElementById('stat-backend').textContent = gasUrl ? 'Terhubung ke Google Sheets' : 'Penyimpanan Lokal (Browser)';
+      document.getElementById('setting-gas-url').value = gasUrl;
+
+      // Events Table
+      const evBody = document.getElementById('events-tbody');
+      evBody.innerHTML = events.length === 0
+        ? '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Belum ada event. Silakan tambah event di atas.</td></tr>'
+        : events.map(ev => {
+            const count = attendances.filter(a => a.eventId === ev.id || a.eventName === ev.nama).length;
+            return `<tr class="hover:bg-slate-50">
+              <td class="px-5 py-3 font-mono text-xs text-slate-500">${ev.id}</td>
+              <td class="px-5 py-3 font-semibold text-slate-800">${ev.nama}</td>
+              <td class="px-5 py-3 text-slate-600">${ev.tanggal}</td>
+              <td class="px-5 py-3 text-slate-600">${ev.lokasi}</td>
+              <td class="px-5 py-3"><span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">${count}</span></td>
+              <td class="px-5 py-3 text-right">
+                <button onclick="deleteEvent('${ev.id}')" class="text-red-500 hover:text-red-700 text-xs font-medium">Hapus</button>
+              </td>
+            </tr>`;
+          }).join('');
+
+      // Attendance Table
+      const attBody = document.getElementById('attendance-tbody');
+      attBody.innerHTML = attendances.length === 0
+        ? '<tr><td colspan="7" class="px-5 py-8 text-center text-slate-400">Belum ada data absensi masuk.</td></tr>'
+        : attendances.map(a => `<tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">${a.timestamp}</td>
+            <td class="px-4 py-3 font-medium text-slate-800">${a.eventName}</td>
+            <td class="px-4 py-3 font-semibold text-slate-900">${a.nama}</td>
+            <td class="px-4 py-3 text-slate-600">${a.instansi}</td>
+            <td class="px-4 py-3 text-xs text-slate-600">${a.email}<br/>${a.wa}</td>
+            <td class="px-4 py-3">
+              ${a.signature ? `<img src="${a.signature}" class="h-10 bg-white border border-slate-200 rounded px-1" />` : '-'}
+            </td>
+            <td class="px-4 py-3 text-right no-print">
+              <button onclick="deleteAttendance('${a.id}')" class="text-red-500 hover:text-red-700 text-xs font-medium">Hapus</button>
+            </td>
+          </tr>`).join('');
+
+      renderChart();
+    }
+
+    function renderChart() {
+      const counts = {};
+      attendances.forEach(a => { counts[a.eventName] = (counts[a.eventName] || 0) + 1; });
+      const labels = Object.keys(counts);
+      const data = Object.values(counts);
+
+      const ctxChart = document.getElementById('attendance-chart').getContext('2d');
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctxChart, {
+        type: 'bar',
+        data: {
+          labels: labels.length ? labels : ['Belum ada data'],
+          datasets: [{
+            label: 'Jumlah Peserta Hadir',
+            data: data.length ? data : [0],
+            backgroundColor: '#1d4ed8',
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+        }
+      });
+    }
+
+    function populateQREvents() {
+      const sel = document.getElementById('qr-event-select');
+      sel.innerHTML = events.length
+        ? events.map(e => `<option value="${e.id}">${e.nama}</option>`).join('')
+        : '<option value="">Halaman Umum (Tanpa Event Spesifik)</option>';
+      generateQR();
+    }
+
+    function generateQR() {
+      const box = document.getElementById('qrcode-box');
+      box.innerHTML = '';
+      const eventId = document.getElementById('qr-event-select').value;
+      const baseUrl = window.location.href.split('?')[0];
+      const url = eventId ? `${baseUrl}?event=${encodeURIComponent(eventId)}` : baseUrl;
+      new QRCode(box, { text: url, width: 180, height: 180 });
+      document.getElementById('qr-url-label').textContent = url;
+    }
+
+    function exportExcel() {
+      if (attendances.length === 0) {
+        showToast('Tidak ada data untuk diekspor.', true);
+        return;
+      }
+      const rows = attendances.map(a => ({
+        'ID Absensi': a.id,
+        'Waktu': a.timestamp,
+        'Event': a.eventName,
+        'Nama': a.nama,
+        'Instansi': a.instansi,
+        'Email': a.email,
+        'WhatsApp': a.wa,
+        'Jabatan': a.jabatan
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Data Absensi');
+      XLSX.writeFile(wb, 'Data_Absensi_Event.xlsx');
+    }
+
+    function saveSettings() {
+      gasUrl = document.getElementById('setting-gas-url').value.trim();
+      localStorage.setItem(KEYS.GAS_URL, gasUrl);
+      renderAdminAll();
+      showToast('URL Google Apps Script disimpan!');
+    }
+
+    async function syncFromGoogleSheets() {
+      if (!gasUrl) {
+        showToast('Masukkan URL Google Apps Script di menu Pengaturan terlebih dahulu.', true);
+        return;
+      }
+      try {
+        const res = await fetch(`${gasUrl}?action=getAll`);
+        const json = await res.json();
+        if (json.events) events = json.events;
+        if (json.attendances) attendances = json.attendances;
+        persist();
+        renderAdminAll();
+        showToast('Sinkronisasi dari Google Sheets berhasil!');
+      } catch (err) {
+        showToast('Gagal mengambil data dari Google Sheets.', true);
+      }
+    }
+
+    function clearLocalData() {
+      if (!confirm('Hapus semua data lokal di browser ini?')) return;
+      events = [];
+      attendances = [];
+      persist();
+      renderAdminAll();
+      showToast('Data lokal berhasil dikosongkan.');
+    }
+
+    // INIT
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      populatePublicEvents();
+      setTimeout(resizeCanvas, 100);
+    });
+    window.addEventListener('resize', resizeCanvas);
+  </script>
+</body>
+</html>
